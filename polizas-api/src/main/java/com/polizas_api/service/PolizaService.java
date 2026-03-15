@@ -1,55 +1,92 @@
 package com.polizas_api.service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import com.polizas_api.repository.PolizaRepository;
-import com.polizas_api.repository.RiesgoRepository;
 import com.polizas_api.model.Poliza;
 import com.polizas_api.model.Riesgo;
+import com.polizas_api.model.RiesgoEstado;
+import com.polizas_api.model.dto.PolizaDTO;
+import com.polizas_api.model.dto.RiesgoDTO;
+import com.polizas_api.repository.PolizaRepository;
+import com.polizas_api.repository.RiesgoEstadoRepository;
+import com.polizas_api.repository.RiesgoRepository;
+
+import lombok.Data;
 
 @Service
 public class PolizaService {
+	
+	private PolizaRepository polizaRepository;
+	private RiesgoRepository riesgoRepository;
+	private RiesgoEstadoRepository riesgoEstadoRepository;
+	private CoreEventService coreEventService;
 
-    private final PolizaRepository polizaRepository;
-    private final RiesgoRepository riesgoRepository;
+	public PolizaService(
+	        PolizaRepository polizaRepository,
+	        RiesgoRepository riesgoRepository,
+	        RiesgoEstadoRepository riesgoEstadoRepository,
+	        CoreEventService coreEventService) {
 
-    public PolizaService(PolizaRepository polizaRepository,
-                         RiesgoRepository riesgoRepository) {
+	    this.polizaRepository = polizaRepository;
+	    this.riesgoRepository = riesgoRepository;
+	    this.riesgoEstadoRepository = riesgoEstadoRepository;
+	    this.coreEventService = coreEventService;
+	}
 
-        this.polizaRepository = polizaRepository;
-        this.riesgoRepository = riesgoRepository;
+    /**
+     * 1. Listar pólizas por tipo y estado
+     */
+    public List<PolizaDTO> listarPolizas(String tipo, String estado) {
+
+        List<Poliza> polizas = polizaRepository.findByTipo_NombreAndEstado_Nombre(tipo, estado);
+
+        return polizas.stream().map(p -> {
+            PolizaDTO dto = new PolizaDTO();
+            dto.setId(p.getId());
+            dto.setTipo(p.getTipo().getNombre());
+            dto.setEstado(p.getEstado().getNombre());
+            dto.setCanonMensual(p.getCanonMensual());
+            dto.setPrima(p.getPrima());
+            dto.setVigenciaMeses(p.getVigenciaMeses());
+            return dto;
+        }).collect(Collectors.toList());
     }
 
     /**
-     * Listar pólizas por tipo y estado
+     * 2. Obtener riesgos de una póliza
      */
-    public List<Poliza> listarPolizas(String tipo, String estado) {
-        return polizaRepository.findByTipo_NombreAndEstado_Nombre(tipo, estado);
-    }
+    public List<RiesgoDTO> obtenerRiesgos(Long polizaId) {
 
-    /**
-     * Obtener riesgos de una póliza
-     */
-    public List<Riesgo> obtenerRiesgos(Long polizaId) {
-        return riesgoRepository.findByPolizaId(polizaId);
-    }
-
-    /**
-     * Renovar póliza aplicando IPC
-     */
-    public Poliza renovarPoliza(Long id, double ipc) {
-
-        Poliza poliza = polizaRepository.findById(id)
+        Poliza poliza = polizaRepository.findById(polizaId)
                 .orElseThrow(() -> new RuntimeException("Póliza no encontrada"));
 
-        // regla: no renovar póliza cancelada
+        List<Riesgo> riesgos = riesgoRepository.findByPolizaId(poliza.getId());
+
+        return riesgos.stream().map(r -> {
+            RiesgoDTO dto = new RiesgoDTO();
+            dto.setId(r.getId());
+            dto.setEstado(r.getEstado().getNombre());
+            return dto;
+        }).collect(Collectors.toList());
+    }
+
+    /**
+     * 3. Renovar póliza
+     */
+    @Transactional
+    public Poliza renovarPoliza(Long polizaId, double ipc) {
+
+        Poliza poliza = polizaRepository.findById(polizaId)
+                .orElseThrow(() -> new RuntimeException("Póliza no encontrada"));
+
         if ("CANCELADA".equals(poliza.getEstado().getNombre())) {
             throw new RuntimeException("No se puede renovar una póliza cancelada");
         }
 
-        // incremento IPC
         double nuevoCanon = poliza.getCanonMensual() * (1 + ipc);
         double nuevaPrima = nuevoCanon * poliza.getVigenciaMeses();
 
@@ -58,20 +95,23 @@ public class PolizaService {
 
         poliza.getEstado().setNombre("RENOVADA");
 
+        coreEventService.enviarEvento("ACTUALIZACION", poliza.getId());
+
         return polizaRepository.save(poliza);
     }
 
     /**
-     * Cancelar póliza y todos sus riesgos
+     * 4. Cancelar póliza
      */
-    public Poliza cancelarPoliza(Long id) {
+    @Transactional
+    public Poliza cancelarPoliza(Long polizaId) {
 
-        Poliza poliza = polizaRepository.findById(id)
+        Poliza poliza = polizaRepository.findById(polizaId)
                 .orElseThrow(() -> new RuntimeException("Póliza no encontrada"));
 
         poliza.getEstado().setNombre("CANCELADA");
 
-        List<Riesgo> riesgos = riesgoRepository.findByPolizaId(id);
+        List<Riesgo> riesgos = riesgoRepository.findByPolizaId(polizaId);
 
         for (Riesgo riesgo : riesgos) {
             riesgo.getEstado().setNombre("CANCELADO");
@@ -79,12 +119,15 @@ public class PolizaService {
 
         riesgoRepository.saveAll(riesgos);
 
+        coreEventService.enviarEvento("CANCELACION", poliza.getId());
+
         return polizaRepository.save(poliza);
     }
 
     /**
-     * Agregar riesgo a póliza
+     * 5. Agregar riesgo
      */
+    @Transactional
     public Riesgo agregarRiesgo(Long polizaId) {
 
         Poliza poliza = polizaRepository.findById(polizaId)
@@ -98,35 +141,30 @@ public class PolizaService {
             throw new RuntimeException("Una póliza individual solo puede tener un riesgo");
         }
 
-        if (!"INDIVIDUAL".equals(tipo) && !"COLECTIVA".equals(tipo)) {
-            throw new RuntimeException("Tipo de póliza no válido");
-        }
-        
-        if ("CANCELADA".equals(poliza.getEstado().getNombre())) {
-            throw new RuntimeException("La póliza está cancelada");
-        }
-
         Riesgo riesgo = new Riesgo();
         riesgo.setPoliza(poliza);
+
+        RiesgoEstado estado = riesgoEstadoRepository.findById(2L)
+                .orElseThrow(() -> new RuntimeException("Estado ACTIVO no encontrado"));
+        System.out.println("Estado asignado: " + estado.getNombre());
+
+        riesgo.setEstado(estado);
 
         return riesgoRepository.save(riesgo);
     }
 
     /**
-     * Cancelar riesgo
+     * 6. Cancelar riesgo
      */
     public Riesgo cancelarRiesgo(Long riesgoId) {
 
-    	Riesgo riesgo = riesgoRepository.findById(riesgoId)
-    	        .orElseThrow(() -> new RuntimeException("Riesgo no encontrado"));
+        Riesgo riesgo = riesgoRepository.findById(riesgoId)
+                .orElseThrow(() -> new RuntimeException("Riesgo no encontrado"));
 
-    	if ("CANCELADA".equals(riesgo.getPoliza().getEstado().getNombre())) {
-    	    throw new RuntimeException("No se puede modificar riesgos de una póliza cancelada");
-    	}
+        riesgo.getEstado().setNombre("CANCELADO");
 
-    	riesgo.getEstado().setNombre("CANCELADO");
-
-    	return riesgoRepository.save(riesgo);
-
+        coreEventService.enviarEvento("ACTUALIZACION", riesgo.getPoliza().getId());
+        
+        return riesgoRepository.save(riesgo);
     }
 }

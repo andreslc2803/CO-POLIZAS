@@ -13,6 +13,8 @@ import jakarta.persistence.Table;
 import lombok.Data;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonManagedReference;
+
 @Entity
 @Table(name = "POLIZA")
 @Data
@@ -39,6 +41,7 @@ public class Poliza {
     private Integer vigenciaMeses;
 
     @OneToMany(mappedBy = "poliza", cascade = CascadeType.ALL)
+    @JsonManagedReference
     private List<Riesgo> riesgos;
 
 	public Long getId() {

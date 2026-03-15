@@ -1,4 +1,4 @@
-package com.polizas_api.polizas_api;
+package com.polizas_api;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

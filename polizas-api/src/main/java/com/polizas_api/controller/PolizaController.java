@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.polizas_api.model.Poliza;
 import com.polizas_api.model.Riesgo;
+import com.polizas_api.model.dto.PolizaDTO;
+import com.polizas_api.model.dto.RiesgoDTO;
 import com.polizas_api.service.PolizaService;
 
 @RestController
@@ -24,7 +26,7 @@ public class PolizaController {
     }
 
     @GetMapping
-    public List<Poliza> listar(
+    public List<PolizaDTO> listar(
             @RequestParam String tipo,
             @RequestParam String estado){
 
@@ -32,7 +34,7 @@ public class PolizaController {
     }
 
     @GetMapping("/{id}/riesgos")
-    public List<Riesgo> obtenerRiesgos(@PathVariable Long id){
+    public List<RiesgoDTO> obtenerRiesgos(@PathVariable Long id){
         return polizaService.obtenerRiesgos(id);
     }
 

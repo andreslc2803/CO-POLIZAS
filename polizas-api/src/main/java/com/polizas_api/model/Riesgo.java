@@ -1,5 +1,8 @@
 package com.polizas_api.model;
 
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -20,6 +23,7 @@ public class Riesgo {
 
     @ManyToOne
     @JoinColumn(name = "poliza_id")
+    @JsonBackReference
     private Poliza poliza;
 
     @ManyToOne
