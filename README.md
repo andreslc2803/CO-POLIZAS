@@ -69,6 +69,10 @@ http://localhost:8080
 
 # 4. Endpoints
 
+## header
+Agregar este header a todas las peticiones
+x-api-key: 123456
+
 ## 1. Listar pólizas
 
 Obtiene todas las pólizas filtradas por tipo y estado.
@@ -89,19 +93,21 @@ GET /polizas
 ### Ejemplo
 
 ```
-GET /polizas?tipo=INDIVIDUAL&estado=ACTIVA
+http://localhost:8080/polizas?tipo=INDIVIDUAL&estado=CANCELADA
 ```
 
 ### Respuesta esperada
 
 ```
 [
-  {
-    "id": 1,
-    "canonMensual": 100000,
-    "prima": 1200000,
-    "vigenciaMeses": 12
-  }
+    {
+        "id": 1,
+        "tipo": "INDIVIDUAL",
+        "estado": "CANCELADA",
+        "canonMensual": 1030000.0,
+        "prima": 1.236E7,
+        "vigenciaMeses": 12
+    }
 ]
 ```
 
@@ -120,20 +126,17 @@ GET /polizas/{polizaId}/riesgos
 ### Ejemplo
 
 ```
-GET /polizas/1/riesgos
+http://localhost:8080/polizas/1/riesgos
 ```
 
 ### Respuesta esperada
 
 ```
 [
-  {
-    "id": 1,
-    "estado": {
-      "id": 2,
-      "nombre": "ACTIVO"
+    {
+        "id": 1,
+        "estado": "CANCELADO"
     }
-  }
 ]
 ```
 
@@ -146,24 +149,29 @@ Actualiza el canon mensual usando el IPC y recalcula la prima.
 ### Endpoint
 
 ```
-PUT /polizas/{polizaId}/renovar
+POST /polizas/{polizaId}/renovar
 ```
 
-### Body
-
-```
-{
-  "ipc": 0.05
-}
-```
+### ejemplo
+http://localhost:8080/polizas/4/renovar?ipc=0.10
 
 ### Resultado esperado
 
 ```
 {
-  "id": 1,
-  "canonMensual": 105000,
-  "prima": 1260000
+    "id": 4,
+    "tipo": {
+        "id": 1,
+        "nombre": "INDIVIDUAL"
+    },
+    "estado": {
+        "id": 2,
+        "nombre": "RENOVADA"
+    },
+    "canonMensual": 1217237.7775,
+    "prima": 1.4606853330000002E7,
+    "vigenciaMeses": 12,
+    "riesgos": []
 }
 ```
 
@@ -176,20 +184,40 @@ Cancela la póliza y todos sus riesgos asociados.
 ### Endpoint
 
 ```
-PUT /polizas/{polizaId}/cancelar
+POST /polizas/{polizaId}/cancelar
 ```
 
 ### Ejemplo
 
 ```
-PUT /polizas/1/cancelar
+http://localhost:8080/polizas/1/cancelar
 ```
 
 ### Resultado esperado
 
 ```
 {
-  "mensaje": "Póliza cancelada correctamente"
+    "id": 1,
+    "tipo": {
+        "id": 1,
+        "nombre": "INDIVIDUAL"
+    },
+    "estado": {
+        "id": 1,
+        "nombre": "CANCELADA"
+    },
+    "canonMensual": 1030000.0,
+    "prima": 1.236E7,
+    "vigenciaMeses": 12,
+    "riesgos": [
+        {
+            "id": 1,
+            "estado": {
+                "id": 1,
+                "nombre": "CANCELADO"
+            }
+        }
+    ]
 }
 ```
 
@@ -208,18 +236,18 @@ POST /polizas/{polizaId}/riesgos
 ### Ejemplo
 
 ```
-POST /polizas/3/riesgos
+http://localhost:8080/polizas/3/riesgos
 ```
 
 ### Resultado esperado
 
 ```
 {
-  "id": 8,
-  "estado": {
-    "id": 2,
-    "nombre": "ACTIVO"
-  }
+    "id": 34,
+    "estado": {
+        "id": 2,
+        "nombre": "ACTIVO"
+    }
 }
 ```
 
@@ -236,25 +264,53 @@ Cambia el estado de un riesgo a CANCELADO.
 ### Endpoint
 
 ```
-PUT /riesgos/{riesgoId}/cancelar
+POST /riesgos/{riesgoId}/cancelar
 ```
 
 ### Ejemplo
 
 ```
-PUT /riesgos/5/cancelar
+http://localhost:8080/riesgos/1/cancelar
 ```
 
 ### Resultado esperado
 
 ```
 {
-  "id": 5,
-  "estado": {
     "id": 1,
-    "nombre": "CANCELADO"
-  }
+    "estado": {
+        "id": 1,
+        "nombre": "CANCELADO"
+    }
 }
+```
+---
+
+## 7. Mock
+
+Mock externo.
+
+### Endpoint
+
+```
+POST /core-mock/evento
+```
+
+### Ejemplo
+
+```
+http://localhost:8080/core-mock/evento
+```
+### BODY
+{
+    "evento": "ACTUALIZACION",
+    "polizaId": 1
+}
+
+### Resultado esperado
+
+```
+Evento recibido
 ```
 
 ---
